@@ -62,9 +62,12 @@ place to plug your database in.
 import { Webhook } from 'svix'; // any Standard Webhooks library
 import type { AbloWebhookEvent } from '@abloatai/ablo/webhooks';
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 
 const wh = new Webhook(process.env.ABLO_WEBHOOK_SECRET!);
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 type ModelDelegate = {
   upsert(a: { where: { id: string }; create: Record<string, unknown>; update: Record<string, unknown> }): Promise<unknown>;
@@ -75,7 +78,8 @@ export async function POST(req: Request): Promise<Response> {
   const body = await req.text(); // RAW body — required to verify
   let batch: { data: AbloWebhookEvent[] };
   try {
-    batch = wh.verify(body, Object.fromEntries(req.headers)) as { data: AbloWebhookEvent[] };
+    wh.verify(body, Object.fromEntries(req.headers)); // throws on a bad signature
+    batch = JSON.parse(body) as { data: AbloWebhookEvent[] };
   } catch {
     return new Response('invalid signature', { status: 400 });
   }
