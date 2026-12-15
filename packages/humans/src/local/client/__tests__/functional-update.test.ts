@@ -197,6 +197,33 @@ describe('reconcileFunctionalUpdate', () => {
       ),
     ).rejects.toMatchObject({ code: 'update_aborted' });
   });
+
+  it('skips the updater when cancelled during the read', async () => {
+    const t = makeCasTransport('original');
+    const controller = new AbortController();
+    const updater = jest.fn(() => ({ content: 'changed' }));
+    const result = reconcileFunctionalUpdate(updater, { signal: controller.signal }, t.transport);
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ code: 'update_aborted' });
+    expect(updater).not.toHaveBeenCalled();
+    expect(t.current().content).toBe('original');
+  });
+
+  it('does not write a patch computed after cancellation', async () => {
+    const t = makeCasTransport('original');
+    const controller = new AbortController();
+    await expect(
+      reconcileFunctionalUpdate(
+        async () => {
+          controller.abort();
+          return { content: 'changed' };
+        },
+        { signal: controller.signal },
+        t.transport,
+      ),
+    ).rejects.toMatchObject({ code: 'update_aborted' });
+    expect(t.current().content).toBe('original');
+  });
 });
 
 describe('isReconcilableConflict', () => {

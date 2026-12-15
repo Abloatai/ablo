@@ -126,15 +126,19 @@ export async function reconcileFunctionalUpdate<T, R, Read = ReadDependency>(
   const retries = options?.retries ?? DEFAULT_CONTENTION_RETRIES;
   let lastConflict: unknown;
 
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  function throwIfAborted(): void {
     if (options?.signal?.aborted) {
       throw new AbloError(
         `Update of ${transport.model}/${transport.id} was aborted before it landed.`,
         { code: 'update_aborted' },
       );
     }
+  }
 
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    throwIfAborted();
     const { data, stamp } = await transport.readFresh();
+    throwIfAborted();
     if (data == null) {
       throw new AbloNotFoundError(
         `Cannot update ${transport.model}/${transport.id}: it does not exist (or is ` +
@@ -145,6 +149,7 @@ export async function reconcileFunctionalUpdate<T, R, Read = ReadDependency>(
 
     const patch = await updater(data);
     if (patch == null) return undefined; // updater opted out after reading fresh
+    throwIfAborted();
 
     try {
       return await transport.writeNext(patch, stamp);
